@@ -1,0 +1,32 @@
+name: Release
+
+# A published release gets the card's file attached, which HACS installs.
+# The tag must be the version of package.json and src/version.js: v1.2.3.
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  asset:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: The tag matches the version
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          test "${GITHUB_REF_NAME}" = "v${version}" || { echo "tag ${GITHUB_REF_NAME} is not v${version}"; exit 1; }
+      - name: Build and test
+        run: |
+          node tools/build.mjs --check
+          node --test tests/*.test.mjs
+      - name: Attach the card
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${GITHUB_REF_NAME}" dist/deye-station-card.js --clobber

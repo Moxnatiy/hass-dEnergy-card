@@ -1,0 +1,373 @@
+# A pretend Deye inverter for trying the card in a development Home Assistant:
+# the same entity ids as the Solarman integration gives (sensor.inverter_*),
+# so `type: custom:deye-station-card` alone shows it.
+#
+# Power follows the time of day: the sun from about seven to five, the home's
+# load higher in the morning and evening, the battery taking the surplus and
+# covering the shortfall. Switch input_boolean.deye_demo_grid off to have a
+# grid outage. The energy counters start from the totals of the past
+# statistics that tools/dev/demo-stats.mjs makes (see the README).
+#
+# Copy to <config>/packages/ (homeassistant: packages: !include_dir_named packages).
+
+# The card's charts read the recorder's history and statistics.
+recorder:
+  purge_keep_days: 30
+history:
+
+input_boolean:
+  deye_demo_grid:
+    name: Deye demo grid present
+    icon: mdi:transmission-tower
+
+template:
+  - triggers:
+      - trigger: time_pattern
+        seconds: "/10"
+      - trigger: homeassistant
+        event: start
+      - trigger: state
+        entity_id: input_boolean.deye_demo_grid
+    variables:
+      h: "{{ now().hour + now().minute / 60 + now().second / 3600 }}"
+      grid_up: "{{ not is_state('input_boolean.deye_demo_grid', 'off') }}"
+      pv: >-
+        {% if 6.8 < h < 17 %}{{ (5600 * sin(pi * (h - 6.8) / 10.2) * (0.8 + 0.2 * sin(now().minute / 4.0))) | round(0) }}{% else %}0{% endif %}
+      load: >-
+        {{ (650 + 380 * sin(now().minute / 7.0) + (900 if 18 <= h < 22 else 0) + (600 if 7 <= h < 9 else 0)) | round(0) }}
+      ups: "{{ (load * 0.45) | round(0) }}"
+      soc: "{{ [12, [100, 55 + 42 * sin(pi * (h - 9) / 12)] | min] | max | round(0) }}"
+      net: "{{ load - pv }}"
+      battery: >-
+        {% if net > 0 %}{{ ([net, 3000] | min) if (soc > 15 or not grid_up) else 0 }}{% else %}{{ ([net, -3500] | max) if soc < 99 else 0 }}{% endif %}
+      grid: "{{ (net - battery) if grid_up else 0 }}"
+    sensor:
+      - name: Inverter PV power
+        unique_id: deye_demo_pv_power
+        unit_of_measurement: W
+        device_class: power
+        state_class: measurement
+        state: "{{ pv }}"
+      - name: Inverter load power
+        unique_id: deye_demo_load_power
+        unit_of_measurement: W
+        device_class: power
+        state_class: measurement
+        state: "{{ load }}"
+      - name: Inverter load UPS power
+        unique_id: deye_demo_load_ups_power
+        unit_of_measurement: W
+        device_class: power
+        state_class: measurement
+        state: "{{ ups }}"
+      - name: Inverter battery power
+        unique_id: deye_demo_battery_power
+        unit_of_measurement: W
+        device_class: power
+        state_class: measurement
+        state: "{{ battery }}"
+      - name: Inverter grid power
+        unique_id: deye_demo_grid_power
+        unit_of_measurement: W
+        device_class: power
+        state_class: measurement
+        state: "{{ grid }}"
+      - name: Inverter PV1 voltage
+        unique_id: deye_demo_pv1_voltage
+        unit_of_measurement: V
+        device_class: voltage
+        state_class: measurement
+        state: "{{ ((355 + 12 * sin(now().minute / 5.0)) | round(1)) if pv > 0 else 0 }}"
+      - name: Inverter PV1 current
+        unique_id: deye_demo_pv1_current
+        unit_of_measurement: A
+        device_class: current
+        state_class: measurement
+        state: "{{ (pv * 0.55 / 355) | round(1) }}"
+      - name: Inverter PV2 voltage
+        unique_id: deye_demo_pv2_voltage
+        unit_of_measurement: V
+        device_class: voltage
+        state_class: measurement
+        state: "{{ ((342 + 10 * sin(now().minute / 6.0)) | round(1)) if pv > 0 else 0 }}"
+      - name: Inverter PV2 current
+        unique_id: deye_demo_pv2_current
+        unit_of_measurement: A
+        device_class: current
+        state_class: measurement
+        state: "{{ (pv * 0.45 / 342) | round(1) }}"
+      - name: Inverter grid voltage
+        unique_id: deye_demo_grid_voltage
+        unit_of_measurement: V
+        device_class: voltage
+        state_class: measurement
+        state: "{{ ((229 + 3 * sin(now().minute / 3.0)) | round(1)) if grid_up else 0 }}"
+      - name: Inverter grid L1 voltage
+        unique_id: deye_demo_grid_l1_voltage
+        unit_of_measurement: V
+        device_class: voltage
+        state_class: measurement
+        state: "{{ ((228 + 3 * sin(now().minute / 4.0)) | round(1)) if grid_up else 0 }}"
+      - name: Inverter grid L2 voltage
+        unique_id: deye_demo_grid_l2_voltage
+        unit_of_measurement: V
+        device_class: voltage
+        state_class: measurement
+        state: "{{ ((231 + 2 * sin(now().minute / 5.0)) | round(1)) if grid_up else 0 }}"
+      - name: Inverter grid L3 voltage
+        unique_id: deye_demo_grid_l3_voltage
+        unit_of_measurement: V
+        device_class: voltage
+        state_class: measurement
+        state: "{{ ((230 + 3 * sin(now().minute / 6.0)) | round(1)) if grid_up else 0 }}"
+      - name: Inverter grid L1 power
+        unique_id: deye_demo_grid_l1_power
+        unit_of_measurement: W
+        device_class: power
+        state_class: measurement
+        state: "{{ (grid * 0.42) | round(0) }}"
+      - name: Inverter grid L2 power
+        unique_id: deye_demo_grid_l2_power
+        unit_of_measurement: W
+        device_class: power
+        state_class: measurement
+        state: "{{ (grid * 0.33) | round(0) }}"
+      - name: Inverter grid L3 power
+        unique_id: deye_demo_grid_l3_power
+        unit_of_measurement: W
+        device_class: power
+        state_class: measurement
+        state: "{{ (grid * 0.25) | round(0) }}"
+      - name: Inverter load voltage
+        unique_id: deye_demo_load_voltage
+        unit_of_measurement: V
+        device_class: voltage
+        state_class: measurement
+        state: "{{ (230 + 2 * sin(now().minute / 4.0)) | round(1) }}"
+      - name: Inverter load current
+        unique_id: deye_demo_load_current
+        unit_of_measurement: A
+        device_class: current
+        state_class: measurement
+        state: "{{ (ups / 230) | round(1) }}"
+      - name: Inverter temperature
+        unique_id: deye_demo_inverter_temperature
+        unit_of_measurement: "°C"
+        device_class: temperature
+        state_class: measurement
+        state: "{{ (34 + ([pv, load] | max) / 400) | round(1) }}"
+      - name: Inverter battery temperature
+        unique_id: deye_demo_battery_temperature
+        unit_of_measurement: "°C"
+        device_class: temperature
+        state_class: measurement
+        state: "{{ (21 + ([battery, -battery] | max) / 800) | round(1) }}"
+      # A BMS of eight LiFePO4 cells, named the way BMS integrations do.
+      - name: Deye demo BMS cell voltage 1
+        unique_id: deye_demo_bms_cell_1
+        unit_of_measurement: V
+        device_class: voltage
+        state: "{{ (3.24 + 0.1 * soc / 100 + 0.004 * sin(now().minute / 3.0)) | round(3) }}"
+      - name: Deye demo BMS cell voltage 2
+        unique_id: deye_demo_bms_cell_2
+        unit_of_measurement: V
+        device_class: voltage
+        state: "{{ (3.245 + 0.1 * soc / 100 + 0.003 * sin(now().minute / 4.0)) | round(3) }}"
+      - name: Deye demo BMS cell voltage 3
+        unique_id: deye_demo_bms_cell_3
+        unit_of_measurement: V
+        device_class: voltage
+        state: "{{ (3.231 + 0.1 * soc / 100) | round(3) }}"
+      - name: Deye demo BMS cell voltage 4
+        unique_id: deye_demo_bms_cell_4
+        unit_of_measurement: V
+        device_class: voltage
+        state: "{{ (3.252 + 0.1 * soc / 100 + 0.002 * sin(now().minute / 5.0)) | round(3) }}"
+      - name: Deye demo BMS cell voltage 5
+        unique_id: deye_demo_bms_cell_5
+        unit_of_measurement: V
+        device_class: voltage
+        state: "{{ (3.243 + 0.1 * soc / 100) | round(3) }}"
+      - name: Deye demo BMS cell voltage 6
+        unique_id: deye_demo_bms_cell_6
+        unit_of_measurement: V
+        device_class: voltage
+        state: "{{ (3.238 + 0.1 * soc / 100 + 0.003 * sin(now().minute / 6.0)) | round(3) }}"
+      - name: Deye demo BMS cell voltage 7
+        unique_id: deye_demo_bms_cell_7
+        unit_of_measurement: V
+        device_class: voltage
+        state: "{{ (3.247 + 0.1 * soc / 100) | round(3) }}"
+      - name: Deye demo BMS cell voltage 8
+        unique_id: deye_demo_bms_cell_8
+        unit_of_measurement: V
+        device_class: voltage
+        state: "{{ (3.241 + 0.1 * soc / 100 + 0.002 * sin(now().minute / 7.0)) | round(3) }}"
+      - name: Deye demo BMS charging cycles
+        unique_id: deye_demo_bms_cycles
+        state: "{{ 153 }}"
+      - name: Inverter battery voltage
+        unique_id: deye_demo_battery_voltage
+        unit_of_measurement: V
+        device_class: voltage
+        state_class: measurement
+        state: "{{ (48 + 6 * soc / 100) | round(2) }}"
+      - name: Inverter battery current
+        unique_id: deye_demo_battery_current
+        unit_of_measurement: A
+        device_class: current
+        state_class: measurement
+        state: "{{ (battery / (48 + 6 * soc / 100)) | round(1) }}"
+      - name: Inverter battery
+        unique_id: deye_demo_battery_soc
+        unit_of_measurement: "%"
+        device_class: battery
+        state_class: measurement
+        state: "{{ soc }}"
+      # Powers one way only, for the energy counters below.
+      - name: Deye demo discharge power
+        unique_id: deye_demo_discharge_power
+        unit_of_measurement: W
+        device_class: power
+        state: "{{ [battery, 0] | max }}"
+      - name: Deye demo charge power
+        unique_id: deye_demo_charge_power
+        unit_of_measurement: W
+        device_class: power
+        state: "{{ [-battery, 0] | max }}"
+      - name: Deye demo import power
+        unique_id: deye_demo_import_power
+        unit_of_measurement: W
+        device_class: power
+        state: "{{ [grid, 0] | max }}"
+      - name: Deye demo export power
+        unique_id: deye_demo_export_power
+        unit_of_measurement: W
+        device_class: power
+        state: "{{ [-grid, 0] | max }}"
+      - name: Inverter device fault
+        unique_id: deye_demo_device_fault
+        state: "OK"
+      - name: Inverter device alarm
+        unique_id: deye_demo_device_alarm
+        state: "OK"
+
+  - binary_sensor:
+      - name: Inverter grid
+        unique_id: deye_demo_grid
+        device_class: power
+        state: "{{ not is_state('input_boolean.deye_demo_grid', 'off') }}"
+      - name: Inverter connection
+        unique_id: deye_demo_connection
+        device_class: connectivity
+        state: "on"
+
+    # The counters: the past statistics' totals plus what the demo has made since.
+    sensor:
+      # Today's forecast, with Forecast.Solar's entity id.
+      - name: Energy production today
+        unique_id: deye_demo_forecast_today
+        unit_of_measurement: kWh
+        device_class: energy
+        state: "{{ 14.6 }}"
+      - name: Inverter total production
+        unique_id: deye_demo_total_production
+        unit_of_measurement: kWh
+        device_class: energy
+        state_class: total_increasing
+        state: "{{ (11303.472 + states('sensor.deye_demo_production_energy') | float(0)) | round(3) }}"
+      - name: Inverter total load consumption
+        unique_id: deye_demo_total_load_consumption
+        unit_of_measurement: kWh
+        device_class: energy
+        state_class: total_increasing
+        state: "{{ (13406.381 + states('sensor.deye_demo_consumption_energy') | float(0)) | round(3) }}"
+      - name: Inverter total battery discharge
+        unique_id: deye_demo_total_battery_discharge
+        unit_of_measurement: kWh
+        device_class: energy
+        state_class: total_increasing
+        state: "{{ (4170.35 + states('sensor.deye_demo_discharge_energy') | float(0)) | round(3) }}"
+      - name: Inverter total battery charge
+        unique_id: deye_demo_total_battery_charge
+        unit_of_measurement: kWh
+        device_class: energy
+        state_class: total_increasing
+        state: "{{ (4633.724 + states('sensor.deye_demo_charge_energy') | float(0)) | round(3) }}"
+      - name: Inverter total energy import
+        unique_id: deye_demo_total_energy_import
+        unit_of_measurement: kWh
+        device_class: energy
+        state_class: total_increasing
+        state: "{{ (4197.63 + states('sensor.deye_demo_import_energy') | float(0)) | round(3) }}"
+      - name: Inverter total energy export
+        unique_id: deye_demo_total_energy_export
+        unit_of_measurement: kWh
+        device_class: energy
+        state_class: total_increasing
+        state: "{{ (476.066 + states('sensor.deye_demo_export_energy') | float(0)) | round(3) }}"
+
+  - weather:
+      - name: Deye demo weather
+        unique_id: deye_demo_weather
+        condition_template: "partlycloudy"
+        temperature_template: "{{ (2 + 4 * sin(pi * (now().hour - 9) / 12)) | round(1) }}"
+        temperature_unit: "°C"
+        humidity_template: "78"
+
+sensor:
+  - platform: integration
+    name: Deye demo production energy
+    unique_id: deye_demo_production_energy
+    source: sensor.inverter_pv_power
+    unit_prefix: k
+    method: left
+    round: 3
+    max_sub_interval: "00:01:00"
+  - platform: integration
+    name: Deye demo consumption energy
+    unique_id: deye_demo_consumption_energy
+    source: sensor.inverter_load_power
+    unit_prefix: k
+    method: left
+    round: 3
+    max_sub_interval: "00:01:00"
+  - platform: integration
+    name: Deye demo discharge energy
+    unique_id: deye_demo_discharge_energy
+    source: sensor.deye_demo_discharge_power
+    unit_prefix: k
+    method: left
+    round: 3
+    max_sub_interval: "00:01:00"
+  - platform: integration
+    name: Deye demo charge energy
+    unique_id: deye_demo_charge_energy
+    source: sensor.deye_demo_charge_power
+    unit_prefix: k
+    method: left
+    round: 3
+    max_sub_interval: "00:01:00"
+  - platform: integration
+    name: Deye demo import energy
+    unique_id: deye_demo_import_energy
+    source: sensor.deye_demo_import_power
+    unit_prefix: k
+    method: left
+    round: 3
+    max_sub_interval: "00:01:00"
+  - platform: integration
+    name: Deye demo export energy
+    unique_id: deye_demo_export_energy
+    source: sensor.deye_demo_export_power
+    unit_prefix: k
+    method: left
+    round: 3
+    max_sub_interval: "00:01:00"
+
+utility_meter:
+  inverter_today_production:
+    name: Inverter today production
+    unique_id: deye_demo_today_production
+    source: sensor.inverter_total_production
+    cycle: daily
