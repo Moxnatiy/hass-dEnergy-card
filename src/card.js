@@ -13,6 +13,7 @@ import { ymd } from "./format.js";
 import { fetchHistory, cleanSeries } from "./data/history.js";
 import { fetchStatistics, statisticsRange, bucketStatistics, periodBounds, sumStatistics, energySplit } from "./data/statistics.js";
 import { fetchOutages } from "./data/outages.js";
+import { outageSource, sourceOff } from "./data/grid.js";
 import { headerMarkup, updateHeader, drawOutages } from "./panels/header.js";
 import { flowMarkup, updateFlow, fitFlow, bindFlow } from "./panels/flow.js";
 import { summaryMarkup, updateSummary } from "./panels/summary.js";
@@ -48,6 +49,13 @@ export class DeyeStationCard extends HTMLElement {
     this.data = { profile: {}, history: null, rings: null, outages: null };
     this._keys = {};
     this._externalButton = {};
+    // A click on any figure marked with its entity opens Home Assistant's
+    // dialog of it. Bound once here: the shadow root outlives every redraw,
+    // and a listener added per redraw would open the dialog once per redraw.
+    this.shadowRoot.addEventListener("click", (ev) => {
+      const el = ev.target.closest && ev.target.closest("[data-entity]");
+      if (el && el.dataset.entity) this.moreInfo(el.dataset.entity);
+    });
   }
 
   // ---- what the panels use -------------------------------------------------
@@ -106,9 +114,20 @@ export class DeyeStationCard extends HTMLElement {
     if (this._hass) openWarnings(this);
   }
 
+  /** The sensor whose history tells the grid's outages (data/grid.js). */
+  outageEntity() {
+    return this._hass ? outageSource(this._hass, this.config.entities, this.config.outage.entity) : "";
+  }
+
+  /** Home Assistant's dialog of an entity, as its own cards open it. */
+  moreInfo(entityId) {
+    if (!entityId) return;
+    this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId }, bubbles: true, composed: true }));
+  }
+
   /** The grid outage statistics. */
   openOutageStats() {
-    if (this._hass && this.config.outage.entity) openOutageStats(this);
+    if (this._hass && this.outageEntity()) openOutageStats(this);
   }
 
   // ---- Home Assistant's card interface -------------------------------------
@@ -185,11 +204,11 @@ export class DeyeStationCard extends HTMLElement {
     if (!this.config) return;
     this.shadowRoot.innerHTML = `<style>${CARD_CSS}</style><div class="dsc">${headerMarkup(this)}
       <div class="dsc-grid">
-        <div class="dsc-c4 dsc-p">${flowMarkup(this)}</div>
-        <div class="dsc-c4 dsc-p">${summaryMarkup(this)}</div>
+        <div class="dsc-c7 dsc-p">${flowMarkup(this)}</div>
+        <div class="dsc-c5 dsc-p">${summaryMarkup(this)}</div>
+        <div class="dsc-c12 dsc-p">${historyMarkup(this)}</div>
+        <div class="dsc-c8 dsc-p">${profileMarkup(this)}</div>
         <div class="dsc-c4 dsc-p">${ringsMarkup(this)}</div>
-        <div class="dsc-c6 dsc-p">${profileMarkup(this)}</div>
-        <div class="dsc-c6 dsc-p">${historyMarkup(this)}</div>
       </div></div>`;
     this.warningsDialog = null;
     this.statsDialog = null;
@@ -263,7 +282,8 @@ export class DeyeStationCard extends HTMLElement {
     this._load("profile", `${day}|${today ? Math.floor(now / 6e4) : ""}`, () => this._loadProfile());
     this._load("history", periodKey(this.view.history, now), () => this._loadHistory());
     this._load("rings", periodKey(this.view.rings, now), () => this._loadRings());
-    const grid = this._hass.states[this.config.outage.entity];
+    const source = this.outageEntity();
+    const grid = this._hass.states[source] ? { state: sourceOff(this._hass, source) ? "off" : "on" } : null;
     this._load("outages", `${day}|${grid ? grid.state : "?"}|${today ? Math.floor(now / 3e5) : ""}`, () => this._loadOutages());
   }
 
@@ -309,7 +329,7 @@ export class DeyeStationCard extends HTMLElement {
   async _loadOutages() {
     const d = this.view.day;
     const day = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-    const res = await fetchOutages(this._hass, this.config.outage.entity, day, day + 864e5, this.config.outage.min_minutes);
+    const res = await fetchOutages(this._hass, this.outageEntity(), day, day + 864e5, this.config.outage.min_minutes);
     return { day, episodes: res.episodes };
   }
 }

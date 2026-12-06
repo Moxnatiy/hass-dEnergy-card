@@ -39,15 +39,19 @@ button { font: inherit; }
 
 /* layout */
 .dsc-grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 14px; }
+/* Wide: the flow (larger) and the summary; the history; the profile and the rings. */
 .dsc-c4 { grid-column: span 4; }
-.dsc-c6 { grid-column: span 6; }
+.dsc-c5 { grid-column: span 5; }
+.dsc-c7 { grid-column: span 7; }
+.dsc-c8 { grid-column: span 8; }
+.dsc-c12 { grid-column: span 12; }
 .dsc-p { background: var(--bg); border: 1px solid var(--bd); border-radius: 16px; padding: 14px 16px 16px; backdrop-filter: blur(6px); min-width: 0; }
 .dsc-pt { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--tx); margin-bottom: 6px; min-width: 0; flex-wrap: wrap; row-gap: 8px; }
 .dsc-pt .q { width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--tx3); color: var(--tx3); font-size: 9.5px; display: flex; align-items: center; justify-content: center; }
 .dsc-pt .sp { flex: 1; }
 /* The container, not the window: a card in a narrow column stacks its panels. */
 .dsc { container-type: inline-size; }
-@container (max-width: 1100px) { .dsc-c4, .dsc-c6 { grid-column: span 12; } }
+@container (max-width: 1100px) { .dsc-c4, .dsc-c5, .dsc-c7, .dsc-c8 { grid-column: span 12; } }
 
 /* controls */
 .dsc-nav { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 4px; border-radius: 12px; background: var(--chip); font-size: 12px; color: var(--tx); }
@@ -87,11 +91,19 @@ button { font: inherit; }
 /* The inverter's and the battery's temperatures. */
 .dsc-temp { position: absolute; display: flex; align-items: center; gap: 3px; font-size: 9.5px; line-height: 12px; color: var(--tx2); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .dsc-temp:empty { display: none; }
+.dsc-temp.centered { transform: translateX(-50%); }
 .dsc-temp svg { flex: none; opacity: 0.8; }
 .dsc-temp.hot { color: #FF9A5C; }
 .dsc-temp.cold { color: var(--cyan, #67C2FE); }
-/* The grid's phases under it, in the same small type. */
-.dsc-node[data-node="grid"] .dsc-details { font-size: 8.5px; line-height: 11px; color: var(--tx3); letter-spacing: 0.1px; }
+/* The grid's phases under it, in the same small type, in columns. */
+.dsc-node[data-node="grid"] .dsc-details { font-size: 8.5px; line-height: 11px; color: var(--tx3); letter-spacing: 0.1px; white-space: normal; }
+.dsc-phases { display: grid; grid-template-columns: auto auto auto auto; column-gap: 4px; justify-content: end; }
+.dsc-phases > span { text-align: right; white-space: nowrap; }
+.dsc-phases > .lbl { text-align: left; padding-right: 2px; }
+.dsc-phases > .sep { text-align: center; }
+/* A figure with its entity behind it opens it on a click. */
+[data-entity]:not([data-entity=""]) { cursor: pointer; }
+.dsc-aside [data-entity]:hover, .dsc-phases [data-entity]:hover, .dsc-val[data-entity]:hover, .dsc-temp[data-entity]:hover { color: var(--tx); }
 .dsc-battery { width: 31px; height: 31px; }
 .dsc-node.link { cursor: pointer; }
 .dsc-tile { background: var(--tile-bg); border: 1px solid var(--bd); border-radius: 12px; display: flex; align-items: center; justify-content: center; color: var(--icon); }

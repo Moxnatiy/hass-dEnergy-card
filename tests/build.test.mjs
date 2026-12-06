@@ -32,7 +32,12 @@ test("the bundle loads and registers the card and its editor", () => {
   const written = [];
   class HTMLElement {
     attachShadow() {
-      return {};
+      this._shadow = { addEventListener() {} };
+      return this._shadow;
+    }
+
+    get shadowRoot() {
+      return this._shadow;
     }
   }
   for (const name of ["hidden", "title", "id", "className", "lang", "dir", "slot", "tabIndex", "draggable", "inert"]) {

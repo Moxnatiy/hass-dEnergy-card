@@ -87,6 +87,9 @@ export function readCells(hass, configured) {
     minN: known.length >= 2 && max !== min ? known.find((c) => c.v === min).n : null,
     delta,
     cycles,
+    // The sensors behind them, opened by a click (none when worked out).
+    deltaId: entities.delta && hass.states[entities.delta] ? entities.delta : "",
+    cyclesId: entities.cycles && hass.states[entities.cycles] ? entities.cycles : "",
   };
 }
 

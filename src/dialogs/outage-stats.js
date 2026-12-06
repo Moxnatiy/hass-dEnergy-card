@@ -54,7 +54,7 @@ async function load(card, state) {
   const { count, first } = range(state.mode);
   const mode = state.mode;
   state.loadedAt = Date.now();
-  const res = await fetchOutages(card.hass, card.config.outage.entity, first, Date.now(), card.config.outage.min_minutes);
+  const res = await fetchOutages(card.hass, card.outageEntity(), first, Date.now(), card.config.outage.min_minutes);
   if (card.statsDialog !== state || state.mode !== mode) return;
   state.days = outageDays(res.episodes, first, count, res.firstRecord);
   render(card, state);

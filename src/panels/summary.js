@@ -87,6 +87,14 @@ export function updateSummary(card) {
   card.set("temperatureUnit", (weather && weather.attributes.temperature_unit) || "°C");
   const tile = card.$("weatherTile");
   if (tile) tile.title = weather ? weather.attributes.friendly_name || weather.entity_id : "";
+  // A click on a figure opens its entity.
+  const entity = (key, id) => {
+    const el = card.$(key);
+    if (el && (el.dataset.entity || "") !== (id || "")) el.dataset.entity = id || "";
+  };
+  entity("today", hass.states[config.entities.today_production] ? config.entities.today_production : "");
+  entity("forecast", hasForecast ? forecastId : "");
+  entity("weatherTile", weather ? weather.entity_id : "");
 }
 
 /**
@@ -107,9 +115,15 @@ function updateCells(card) {
   card.set("cellsCount", `${data.cells.length}S`);
   card.set("cellsDelta", data.delta === null ? "--" : data.delta.toFixed(0));
   const deltaBox = card.$("cellsDeltaBox");
-  if (deltaBox) deltaBox.dataset.level = deltaLevel(data.delta);
+  if (deltaBox) {
+    deltaBox.dataset.level = deltaLevel(data.delta);
+    deltaBox.dataset.entity = data.deltaId || "";
+  }
   const cyclesBox = card.$("cellsCyclesBox");
-  if (cyclesBox) cyclesBox.hidden = data.cycles === null;
+  if (cyclesBox) {
+    cyclesBox.hidden = data.cycles === null;
+    cyclesBox.dataset.entity = data.cyclesId || "";
+  }
   card.set("cellsCycles", data.cycles === null ? "--" : String(Math.round(data.cycles)));
   card.set("cellsMin", data.min === null ? "--" : data.min.toFixed(3));
   card.set("cellsMax", data.max === null ? "--" : data.max.toFixed(3));
@@ -123,7 +137,7 @@ function updateCells(card) {
       const mark = c.n === data.maxN ? " max" : c.n === data.minN ? " min" : "";
       const name = t("summary.cell", { n: c.n });
       const title = c.v === null ? name : `${name}: ${c.v.toFixed(3)} V`;
-      return `<div class="dsc-cell${mark}${c.v === null ? " none" : ""}" title="${esc(title)}"><i style="height:${fill.toFixed(0)}%"></i><b class="dsc-num">${c.v === null ? "--" : c.v.toFixed(digits)}</b></div>`;
+      return `<div class="dsc-cell${mark}${c.v === null ? " none" : ""}" title="${esc(title)}" data-entity="${esc(c.id)}"><i style="height:${fill.toFixed(0)}%"></i><b class="dsc-num">${c.v === null ? "--" : c.v.toFixed(digits)}</b></div>`;
     })
     .join("");
   const box = card.$("cells");

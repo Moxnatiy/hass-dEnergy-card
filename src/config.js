@@ -32,6 +32,7 @@ export const ENTITY_KEYS = [
   "battery_current",
   "battery_temperature",
   "inverter_temperature",
+  "inverter_temperature_2",
   "home",
   "home_voltage",
   "home_current",
@@ -43,6 +44,20 @@ export const ENTITY_KEYS = [
   "fault",
   "alarm",
   "weather",
+];
+
+/** The live values in the editor, in groups: [group, icon, keys]. Every key is in one. */
+export const ENTITY_GROUPS = [
+  ["solar", "mdi:solar-power", ["pv", "pv1_voltage", "pv1_current", "pv2_voltage", "pv2_current"]],
+  [
+    "grid",
+    "mdi:transmission-tower",
+    ["grid", "grid_connected", "grid_voltage", "grid_l1", "grid_l1_voltage", "grid_l2", "grid_l2_voltage", "grid_l3", "grid_l3_voltage"],
+  ],
+  ["battery", "mdi:battery-high", ["battery", "battery_soc", "battery_voltage", "battery_current", "battery_temperature"]],
+  ["home", "mdi:home-lightning-bolt-outline", ["home", "home_voltage", "home_current", "load", "grid_load"]],
+  ["inverter", "mdi:flash-triangle-outline", ["inverter_temperature", "inverter_temperature_2", "connection", "fault", "alarm"]],
+  ["other", "mdi:weather-partly-cloudy", ["today_production", "production_forecast", "weather"]],
 ];
 
 /** Energy counters (kWh, ever growing) of the history chart, the rings and the totals. */
@@ -71,6 +86,8 @@ export const DEFAULT_ENTITIES = {
   battery_current: "sensor.inverter_battery_current",
   battery_temperature: "sensor.inverter_battery_temperature",
   inverter_temperature: "sensor.inverter_temperature",
+  // A second one (DC and AC side, say), shown above the inverter.
+  inverter_temperature_2: "",
   // The home under the inverter: what the inverter's Load output supplies.
   // Empty or missing: the home shows the whole consumption.
   home: "sensor.inverter_load_ups_power",
@@ -78,9 +95,10 @@ export const DEFAULT_ENTITIES = {
   home_current: "sensor.inverter_load_current",
   // The whole consumption: the home and the consumers fed from the grid.
   load: "sensor.inverter_load_power",
-  // The consumers fed straight from the grid. Empty: the whole consumption
-  // less the home, when both are known; otherwise no tile.
-  grid_load: "",
+  // The consumers fed straight from the grid: one sensor or several, added
+  // up. Empty: the whole consumption less the home, when both are known;
+  // otherwise no tile.
+  grid_load: [],
   today_production: "sensor.inverter_today_production",
   // Today's expected production. Empty: Forecast.Solar's or Solcast's, if there is one.
   production_forecast: "",
@@ -234,7 +252,8 @@ export function resolveConfig(raw) {
   const entities = { ...DEFAULT_ENTITIES, ...pick(cfg.entities, ENTITY_KEYS) };
   const energy = { ...DEFAULT_ENERGY, ...pick(cfg.energy, ENERGY_KEYS) };
   const outage = { ...DEFAULTS.outage, ...(plain(cfg.outage) ? cfg.outage : {}) };
-  outage.entity = str(outage.entity) || entities.grid_connected;
+  // Empty: the "grid present" sensor, or else the phases' voltage (data/grid.js).
+  outage.entity = str(outage.entity);
   outage.min_minutes = Math.max(0, Number(outage.min_minutes) || 0);
   const own = (list) => (Array.isArray(list) ? list.map((s, i) => ({ color: PALETTE[i % PALETTE.length], ...s })).filter((s) => s.entity) : []);
   const profile = own(cfg.profile).length ? own(cfg.profile) : defaultProfile(entities);
@@ -243,6 +262,10 @@ export function resolveConfig(raw) {
     title: str(cfg.title),
     capacity: str(cfg.capacity),
     settings_path: str(cfg.settings_path),
+    // Sensors whose sign is the other way round: a battery reporting charging
+    // as +, a grid reporting selling as +.
+    invert_battery: cfg.invert_battery === true,
+    invert_grid: cfg.invert_grid === true,
     entities,
     energy,
     outage,
@@ -271,9 +294,15 @@ export function defaultHistory(energy = DEFAULT_ENERGY) {
 /** Colours for series without one. */
 export const PALETTE = ["#FFC225", "#EB85FF", "#038FFF", "#8874FF", "#2F6CE0", "#3BCE76", "#67C2FE", "#FD9588"];
 
+/** Entities that may be several, added up: a list, or one id. */
+const MULTIPLE = new Set(["grid_load"]);
+
+/** An entity list from a list or a single id. */
+export const entityList = (value) => (Array.isArray(value) ? value.map(str).filter(Boolean) : str(value) ? [str(value)] : []);
+
 function pick(source, keys) {
   const out = {};
   if (!plain(source)) return out;
-  for (const key of keys) if (key in source) out[key] = str(source[key]);
+  for (const key of keys) if (key in source) out[key] = MULTIPLE.has(key) ? entityList(source[key]) : str(source[key]);
   return out;
 }

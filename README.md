@@ -53,8 +53,9 @@ DeyeCloud, у темному оформленні:
 ## Налаштування
 
 Усе налаштовується у візуальному редакторі картки: кожна сутність вибирається
-стандартним пікером Home Assistant, а лінії профілю і стовпчики історії можна
-додавати, переставляти й прибирати.
+стандартним пікером Home Assistant (живі значення згруповані: сонце, мережа,
+батарея, дім і споживачі, інвертор, виробництво й погода), а лінії профілю і
+стовпчики історії можна додавати, переставляти й прибирати.
 
 Для інтеграції Solarman (сутності `sensor.inverter_*`) достатньо:
 
@@ -69,6 +70,8 @@ type: custom:deye-station-card
 title: ""                 # назва станції над статусом
 capacity: ""              # напр. 6kWp, поруч зі статусом
 settings_path: ""         # куди веде клік по інвертору, напр. /energy
+invert_battery: false     # true: сенсор батареї показує «+» заряд, «−» розряд
+invert_grid: false        # true: сенсор мережі показує «+» віддачу, «−» купівлю
 
 entities:                 # живі значення, Вт; "" вимикає значення
   pv: sensor.inverter_pv_power
@@ -76,7 +79,7 @@ entities:                 # живі значення, Вт; "" вимикає �
   pv1_current: sensor.inverter_pv1_current
   pv2_voltage: sensor.inverter_pv2_voltage
   pv2_current: sensor.inverter_pv2_current
-  grid: sensor.inverter_grid_power            # + купівля з мережі
+  grid: sensor.inverter_grid_power            # + купівля; з фазами — сума L1+L2+L3
   grid_voltage: sensor.inverter_grid_voltage  # біля kW мережі
   grid_l1: sensor.inverter_grid_l1_power      # під мережею: Вт і V по фазах
   grid_l1_voltage: sensor.inverter_grid_l1_voltage
@@ -84,23 +87,24 @@ entities:                 # живі значення, Вт; "" вимикає �
   grid_l2_voltage: sensor.inverter_grid_l2_voltage
   grid_l3: sensor.inverter_grid_l3_power
   grid_l3_voltage: sensor.inverter_grid_l3_voltage
-  grid_connected: binary_sensor.inverter_grid # on = мережа є
+  grid_connected: binary_sensor.inverter_grid # on = мережа є; без нього — за напругою фаз
   battery: sensor.inverter_battery_power      # + розряд, − заряд
   battery_soc: sensor.inverter_battery        # % в іконці батареї
   battery_temperature: sensor.inverter_battery_temperature  # над батареєю
   inverter_temperature: sensor.inverter_temperature         # праворуч від інвертора
+  inverter_temperature_2: ""                                # друга, над інвертором
   battery_voltage: sensor.inverter_battery_voltage  # біля kW батареї
   battery_current: sensor.inverter_battery_current
   home: sensor.inverter_load_ups_power        # дім під інвертором: вихід Load
   home_voltage: sensor.inverter_load_voltage  # біля kW дому
   home_current: sensor.inverter_load_current
   load: sensor.inverter_load_power            # усе споживання: дім + від мережі
-  grid_load: ""                               # споживачі від мережі (гілка від мережі);
-                                              # "" = load − home
+  grid_load: []                               # споживачі від мережі (гілка від мережі):
+                                              # одна або кілька сутностей, сума; [] = load − home
   today_production: sensor.inverter_today_production
   production_forecast: ""                     # прогноз на сьогодні; "" = Forecast.Solar
                                               # або Solcast, якщо є
-  connection: binary_sensor.inverter_connection
+  connection: binary_sensor.inverter_connection  # без нього — чи надходять дані інвертора
   fault: sensor.inverter_device_fault
   alarm: sensor.inverter_device_alarm
   weather: ""                                 # "" = перша сутність weather.*
@@ -119,7 +123,7 @@ battery_cells:            # блок «Батарея» в підсумку: к�
   cycles: ""              # "" = сенсор циклів поруч, якщо є
 
 outage:
-  entity: ""              # "" = entities.grid_connected
+  entity: ""              # "" = «Мережа є», а без нього напруга фаз (від 100 V)
   min_minutes: 2          # коротші перерви не рахуються
   button_text: ""         # див. «Кнопка статистики на дашборді»
 
@@ -168,6 +172,10 @@ history:
   графік історії й кільця — з довгострокової статистики.
 - **Лічильники енергії** в кВт·год зі `state_class: total_increasing`.
 - **Відсутня сутність** не ламає картку: блок показує `--`, а серія не малюється.
+- **Клік по значенню** в потоці чи підсумку відкриває вікно цієї сутності в HA.
+- **Розкладка:** на широкому екрані потік енергії (більший) і підсумок в одному
+  рядку, далі історія, далі профіль потужності й коефіцієнт самоспоживання;
+  у вузькій колонці чи на телефоні блоки йдуть один під одним.
   Напруга й струм рядків PV, фази мережі й напруга батареї з'являються лише
   для сутностей, які є. Без сутності дому (`home: ""` або сенсора немає) дім
   показує все споживання, а плитки «Споживачі від мережі» немає.

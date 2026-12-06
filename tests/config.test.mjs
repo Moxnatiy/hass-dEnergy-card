@@ -8,7 +8,7 @@ test("an empty configuration takes the Solarman entity ids", () => {
   const c = resolveConfig({ type: "custom:deye-station-card" });
   assert.deepEqual(c.entities, DEFAULT_ENTITIES);
   assert.deepEqual(c.energy, DEFAULT_ENERGY);
-  assert.equal(c.outage.entity, "binary_sensor.inverter_grid");
+  assert.equal(c.outage.entity, "", "empty: chosen at run time (data/grid.js outageSource)");
   assert.equal(c.outage.min_minutes, 2);
   assert.deepEqual(c.profile.map((s) => [s.key, s.entity, s.unit]), [
     ["pv", "sensor.inverter_pv_power", "kW"],
@@ -69,7 +69,7 @@ test("the older card's configuration is converted", () => {
     grid_export: "sensor.f",
   });
   const c = resolveConfig(old);
-  assert.equal(c.outage.entity, "binary_sensor.grid", "an empty outage entity is the grid sensor");
+  assert.equal(c.entities.grid_connected, "binary_sensor.grid", "the outages then follow this grid sensor");
   assert.equal(c.title, "My station");
 });
 

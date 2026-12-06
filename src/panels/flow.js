@@ -15,6 +15,7 @@
 import { t } from "../i18n.js";
 import { esc, stateNumber, power, toNumber } from "../format.js";
 import { ICON_PV, ICON_GRID, ICON_INVERTER, ICON_HOME_LOAD, ICON_GRID_LOAD } from "../icons.js";
+import { gridPower, gridPresent, phasePowerIds, voltageIds } from "../data/grid.js";
 
 /** The stage's own size; it is scaled to the panel's width. */
 const W = 420;
@@ -79,6 +80,7 @@ export function flowMarkup(card) {
     ${node("grid", "right:12px;top:0", tile(ICON_GRID) + row("grid", true) + `<div class="dsc-sub" data-k="gridSub">—</div><div class="dsc-details" data-k="gridDetails"></div>`, " end")}
     ${node("inverter", "left:188px;top:74px;width:44px", `<div class="dsc-tile" style="width:44px;height:44px;background:transparent">${ICON_INVERTER}</div>`, inverterLink)}
     <div class="dsc-temp" data-k="inverterTemp" style="left:238px;top:94px" title="${esc(t("flow.inverter_temperature"))}"></div>
+    <div class="dsc-temp centered" data-k="inverterTemp2" style="left:210px;top:56px" title="${esc(t("flow.inverter_temperature_2"))}"></div>
     <div class="dsc-temp" data-k="batteryTemp" style="left:13px;top:185px" title="${esc(t("flow.battery_temperature"))}"></div>
     ${node("battery", "left:13px;top:200px", `<div class="dsc-tile dsc-battery" data-k="batteryIcon"></div>${row("battery")}`, " start")}
     ${node("home", "left:194px;top:200px;width:32px", tile(ICON_HOME_LOAD, t("flow.home")) + `<div class="dsc-valrow centered"><span></span>${value("home")}<div class="dsc-aside" data-k="homeAside"></div></div>`)}
@@ -86,11 +88,19 @@ export function flowMarkup(card) {
   </div></div>`;
 }
 
-/** The flow's numbers: watts, signed as Solarman reports them. */
-export function flowValues(hass, e) {
+/**
+ * The flow's numbers in watts. The directions are worked out as Solarman
+ * signs them (grid + buying, battery + discharging), or the other way round
+ * with `invert_grid` / `invert_battery`; the figures shown stay as the
+ * sensors report them.
+ */
+export function flowValues(hass, e, options = {}) {
   const pv = stateNumber(hass, e.pv) ?? 0;
-  const grid = stateNumber(hass, e.grid) ?? 0; // + buying from the grid
-  const battery = stateNumber(hass, e.battery) ?? 0; // + discharging, − charging
+  // The sum of the phases when there are phase sensors.
+  const gridRaw = gridPower(hass, e);
+  const grid = options.invert_grid ? -gridRaw : gridRaw; // + buying from the grid
+  const batteryRaw = stateNumber(hass, e.battery) ?? 0;
+  const battery = options.invert_battery ? -batteryRaw : batteryRaw; // + discharging, − charging
   const load = present(hass, e.load) ? stateNumber(hass, e.load) : null;
   const ownHome = present(hass, e.home);
   // The home: the inverter's Load output, or the whole consumption without one.
@@ -98,57 +108,104 @@ export function flowValues(hass, e) {
   // The consumers fed from the grid: their own sensor, or the whole
   // consumption less the home when both are known.
   let gridLoad = null;
-  if (present(hass, e.grid_load)) gridLoad = stateNumber(hass, e.grid_load) ?? 0;
+  const consumers = gridLoadIds(hass, e);
+  if (consumers.length) gridLoad = consumers.reduce((sum, id) => sum + (stateNumber(hass, id) ?? 0), 0);
   else if (ownHome && load !== null && e.load !== e.home) gridLoad = Math.max(0, load - home);
   const soc = stateNumber(hass, e.battery_soc);
-  const gridState = e.grid_connected ? hass.states[e.grid_connected]?.state : undefined;
-  return { pv, grid, battery, home, gridLoad: gridLoad ?? 0, hasGridLoad: gridLoad !== null, soc, gridOn: gridState === undefined ? null : gridState === "on" };
+  return { pv, grid, battery, batteryRaw, home, gridLoad: gridLoad ?? 0, hasGridLoad: gridLoad !== null, soc, gridOn: gridPresent(hass, e) };
 }
 
-/** A reading with its unit: "351 V", "8.2 A", "1.25 kW"; null when there is none. */
+/** The consumers' sensors fed from the grid that Home Assistant has; one id or a list. */
+export function gridLoadIds(hass, e) {
+  const list = Array.isArray(e.grid_load) ? e.grid_load : e.grid_load ? [e.grid_load] : [];
+  return list.filter((id) => present(hass, id));
+}
+
+/**
+ * The entity behind each figure, opened by a click on it: the power's own
+ * sensor, or what it is worked out from.
+ */
+export function flowEntities(hass, e) {
+  const first = (...ids) => ids.find((id) => present(hass, id)) || "";
+  const phases = phasePowerIds(hass, e);
+  return {
+    pvVal: first(e.pv),
+    gridVal: phases.length ? first(e.grid, phases[0]) : first(e.grid),
+    gridSub: first(e.grid_connected, ...voltageIds(hass, e)),
+    batteryVal: first(e.battery),
+    batteryIcon: first(e.battery_soc),
+    homeVal: first(e.home, e.load),
+    gridLoadVal: first(...gridLoadIds(hass, e), e.load),
+    inverterTemp: first(e.inverter_temperature),
+    inverterTemp2: first(e.inverter_temperature_2),
+    batteryTemp: first(e.battery_temperature),
+  };
+}
+
+/** A reading with its unit and entity: { text: "351 V", id }; null when there is none. */
 function reading(hass, id, fallbackUnit) {
   if (!present(hass, id)) return null;
   const s = hass.states[id];
   const v = toNumber(s.state);
-  if (v === null) return "--";
+  if (v === null) return { text: "--", id };
   const unit = s.attributes.unit_of_measurement || fallbackUnit;
   if (unit === "W") {
     const p = power(v);
-    return `${p.text} ${p.unit}`;
+    return { text: `${p.text} ${p.unit}`, id };
   }
   const digits = unit === "V" ? (Math.abs(v) >= 100 ? 0 : 1) : 1;
-  return `${v.toFixed(digits)} ${unit}`;
+  return { text: `${v.toFixed(digits)} ${unit}`, id };
 }
+
+/** A detail line: an optional label and its readings. */
+const line = (label, ...parts) => ({ label, parts: parts.filter(Boolean) });
+
+/** A detail line as text: "PV1 355 V · 8.2 A". */
+export const lineText = (l) => (l.label ? `${l.label} ` : "") + l.parts.map((p) => p.text).join(" · ");
 
 /**
  * The readings of each tile: beside its power (solar's strings, the grid's
  * and the battery's voltage and current), and the grid's phases under it.
  */
 export function flowDetails(hass, e) {
-  const joined = (...parts) => parts.filter(Boolean).join(" · ");
   const strings = [1, 2]
-    .map((n) => ({ n, text: joined(reading(hass, e[`pv${n}_voltage`], "V"), reading(hass, e[`pv${n}_current`], "A")) }))
-    .filter((s) => s.text);
-  const pv = strings.map((s) => (strings.length > 1 ? `PV${s.n} ` : "") + s.text);
+    .map((n) => ({ n, l: line("", reading(hass, e[`pv${n}_voltage`], "V"), reading(hass, e[`pv${n}_current`], "A")) }))
+    .filter((s) => s.l.parts.length);
+  const pv = strings.map((s) => ({ ...s.l, label: strings.length > 1 ? `PV${s.n}` : "" }));
   const phases = [1, 2, 3]
-    .map((n) => [n, joined(reading(hass, e[`grid_l${n}`], "W"), reading(hass, e[`grid_l${n}_voltage`], "V"))])
-    .filter(([, text]) => text)
-    .map(([n, text]) => `L${n}  ${text}`);
+    .map((n) => ({ label: `L${n}`, power: reading(hass, e[`grid_l${n}`], "W"), voltage: reading(hass, e[`grid_l${n}_voltage`], "V") }))
+    .filter((p) => p.power || p.voltage);
   // The grid's own voltage only where the phases do not show theirs: one
   // more voltage beside them would leave unclear which it is.
-  const phaseVoltages = [1, 2, 3].some((n) => present(hass, e[`grid_l${n}_voltage`]));
-  const gridAside = phaseVoltages ? "" : joined(reading(hass, e.grid_voltage, "V"));
-  const battery = joined(reading(hass, e.battery_voltage, "V"), reading(hass, e.battery_current, "A"));
-  const home = joined(reading(hass, e.home_voltage, "V"), reading(hass, e.home_current, "A"));
+  const phaseVoltages = phases.some((p) => p.voltage);
+  const grid = phaseVoltages ? null : line("", reading(hass, e.grid_voltage, "V"));
+  const battery = line("", reading(hass, e.battery_voltage, "V"), reading(hass, e.battery_current, "A"));
+  const home = line("", reading(hass, e.home_voltage, "V"), reading(hass, e.home_current, "A"));
+  const some = (l) => (l && l.parts.length ? [l] : []);
   return {
     pv,
-    grid: gridAside ? [gridAside] : [],
+    grid: some(grid),
     phases,
-    battery: battery ? [battery] : [],
-    home: home ? [home] : [],
+    battery: some(battery),
+    home: some(home),
     inverterTemp: temperature(hass, e.inverter_temperature, 5, 60),
+    inverterTemp2: temperature(hass, e.inverter_temperature_2, 5, 60),
     batteryTemp: temperature(hass, e.battery_temperature, 5, 45),
   };
+}
+
+const readingHtml = (r) => (r ? `<span data-entity="${esc(r.id)}">${esc(r.text)}</span>` : "");
+
+const linesHtml = (lines) =>
+  lines.map((l) => `<div>${l.label ? `<span class="lbl">${esc(l.label)}</span> ` : ""}${l.parts.map(readingHtml).join(" · ")}</div>`).join("");
+
+/** The phases as a table, so their figures stay in columns whatever their width. */
+function phasesHtml(phases) {
+  if (!phases.length) return "";
+  const rows = phases
+    .map((p) => `<span class="lbl">${p.label}</span><span>${readingHtml(p.power)}</span><span class="sep">${p.power && p.voltage ? "·" : ""}</span><span>${readingHtml(p.voltage)}</span>`)
+    .join("");
+  return `<div class="dsc-phases">${rows}</div>`;
 }
 
 /**
@@ -169,7 +226,7 @@ export function temperature(hass, id, low, high) {
 
 export function updateFlow(card) {
   const { hass, config } = card;
-  const v = flowValues(hass, config.entities);
+  const v = flowValues(hass, config.entities, config);
   const show = (k, watts) => {
     const p = power(watts);
     card.set(k, p.text);
@@ -178,7 +235,8 @@ export function updateFlow(card) {
   };
   show("pv", v.pv);
   show("grid", Math.abs(v.grid));
-  show("battery", v.battery);
+  // As the sensor reports it, whichever way its sign runs.
+  show("battery", v.batteryRaw);
   show("home", v.home);
   show("gridLoad", v.gridLoad);
   // No consumers fed from the grid: no tile and no line to it.
@@ -187,17 +245,20 @@ export function updateFlow(card) {
   const gridLoadLine = card.root.querySelector('[data-line="gridLoad"]');
   if (gridLoadLine) gridLoadLine.style.display = v.hasGridLoad ? "" : "none";
   const details = flowDetails(hass, config.entities);
-  const fill = (key, lines) => {
+  const fill = (key, html) => {
     const box = card.$(key);
-    if (!box) return;
-    const html = lines.map((line) => `<div>${esc(line)}</div>`).join("");
-    if (box.innerHTML !== html) box.innerHTML = html;
+    if (box && box.innerHTML !== html) box.innerHTML = html;
   };
-  fill("pvAside", details.pv);
-  fill("gridAside", details.grid);
-  fill("batteryAside", details.battery);
-  fill("homeAside", details.home);
-  for (const [key, temp] of [["inverterTemp", details.inverterTemp], ["batteryTemp", details.batteryTemp]]) {
+  fill("pvAside", linesHtml(details.pv));
+  fill("gridAside", linesHtml(details.grid));
+  fill("batteryAside", linesHtml(details.battery));
+  fill("homeAside", linesHtml(details.home));
+  // A click on a figure opens its entity.
+  for (const [key, id] of Object.entries(flowEntities(hass, config.entities))) {
+    const el = card.$(key);
+    if (el && (el.dataset.entity || "") !== id) el.dataset.entity = id;
+  }
+  for (const [key, temp] of [["inverterTemp", details.inverterTemp], ["inverterTemp2", details.inverterTemp2], ["batteryTemp", details.batteryTemp]]) {
     const el = card.$(key);
     if (!el) continue;
     const html = temp ? `${THERMOMETER}<span>${esc(temp.text)}</span>` : "";
@@ -205,7 +266,7 @@ export function updateFlow(card) {
     el.classList.toggle("hot", Boolean(temp && temp.level === "hot"));
     el.classList.toggle("cold", Boolean(temp && temp.level === "cold"));
   }
-  fill("gridDetails", details.phases);
+  fill("gridDetails", phasesHtml(details.phases));
   const sub = card.$("gridSub");
   if (sub) {
     sub.hidden = v.gridOn === null;
@@ -291,7 +352,8 @@ export function fitFlow(card) {
   const wrap = card.$("flowWrap");
   const stage = wrap && wrap.querySelector(".dsc-stage");
   if (!stage || !wrap.clientWidth) return;
-  const s = Math.max(0.5, Math.min(1.4, wrap.clientWidth / (W + 4)));
+  // Up to twice the size on a wide screen, so the figures read as well as on a phone.
+  const s = Math.max(0.5, Math.min(2, wrap.clientWidth / (W + 4)));
   stage.style.transform = `scale(${s.toFixed(3)})`;
   wrap.style.height = `${Math.round(H * s + 4)}px`;
 }

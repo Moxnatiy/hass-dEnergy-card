@@ -1,6 +1,6 @@
 {
   "name": "deye-station-card",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "A Deye inverter's station page for Home Assistant, after DeyeCloud",
   "type": "module",
   "private": true,

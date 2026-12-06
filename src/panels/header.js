@@ -3,6 +3,7 @@
 
 import { t } from "../i18n.js";
 import { esc, hm, duration, plural, dayMonth, ymd } from "../format.js";
+import { inverterOnline, sourceOff } from "../data/grid.js";
 
 export function headerMarkup(card) {
   const { title, capacity } = card.config;
@@ -22,10 +23,7 @@ export function headerMarkup(card) {
 }
 
 export function updateHeader(card) {
-  const { hass, config } = card;
-  const e = config.entities;
-  const state = (id) => (id ? hass.states[id] : undefined);
-  const online = state(e.connection)?.state === "on" || state(e.grid_connected)?.state === "on";
+  const online = inverterOnline(card.hass, card.config.entities);
   card.$("linkDot")?.classList.toggle("off", !online);
   card.$("link")?.classList.toggle("off", !online);
   card.set("linkText", t(online ? "header.connected" : "header.disconnected"));
@@ -37,12 +35,13 @@ export function drawOutages(card) {
   const box = card.$("outages");
   const data = card.data.outages;
   if (!box) return;
-  box.hidden = !card.config.outage.entity;
+  const source = card.outageEntity();
+  box.hidden = !source;
   if (!data) return;
   const now = Date.now();
   const dayEnd = data.day + 864e5;
-  const grid = card.hass.states[card.config.outage.entity];
-  const off = grid?.state === "off" && now < dayEnd;
+  const grid = card.hass.states[source];
+  const off = sourceOff(card.hass, source) && now < dayEnd;
   const episodes = data.episodes.filter((ep) => ep.from < dayEnd && Math.min(ep.to, now) > data.day);
   // An outage that has just begun may not be in the recorder's history yet.
   if (off && now >= data.day && !episodes.some((ep) => ep.open)) {

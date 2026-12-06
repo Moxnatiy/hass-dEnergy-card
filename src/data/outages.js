@@ -3,7 +3,13 @@
 
 const DAY = 864e5;
 
-/** History rows as a list of state changes; repeated states are merged. */
+/** Below this a voltage source reads as an outage (data/grid.js GRID_VOLTS). */
+const GRID_VOLTS = 100;
+
+/**
+ * History rows as a list of state changes; repeated states are merged. A
+ * voltage sensor's numbers become "on" (the grid is there) or "off".
+ */
 export function stateChanges(raw) {
   const rows = [];
   for (const x of raw || []) {
@@ -11,7 +17,8 @@ export function stateChanges(raw) {
     const when = x.lu !== undefined ? x.lu : x.last_updated !== undefined ? x.last_updated : x.last_changed;
     const t = typeof when === "number" ? when * 1000 : Date.parse(when);
     if (s === undefined || s === null || !Number.isFinite(t)) continue;
-    const state = String(s);
+    const v = s === "" ? NaN : Number(s);
+    const state = Number.isFinite(v) ? (v >= GRID_VOLTS ? "on" : "off") : String(s);
     const last = rows[rows.length - 1];
     if (!last || last.s !== state) rows.push({ s: state, t });
     else if (t < last.t) last.t = t;

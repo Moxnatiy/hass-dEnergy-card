@@ -1,2 +1,2 @@
-// Kept equal to package.json's version (tests/version.test.mjs checks it).
-export const VERSION = "1.0.0";
+// Kept equal to package.json's version (tests/build.test.mjs checks it).
+export const VERSION = "1.1.0";

@@ -8,7 +8,7 @@
 
 import { t, setLanguage } from "../i18n.js";
 import { esc } from "../format.js";
-import { migrate, resolveConfig, ENTITY_KEYS, ENERGY_KEYS, DEFAULT_ENTITIES, DEFAULT_ENERGY, defaultProfile, defaultHistory, PALETTE } from "../config.js";
+import { migrate, resolveConfig, ENTITY_KEYS, ENTITY_GROUPS, ENERGY_KEYS, DEFAULT_ENTITIES, DEFAULT_ENERGY, defaultProfile, defaultHistory, PALETTE, entityList } from "../config.js";
 import { EDITOR_CSS } from "./editor-styles.js";
 
 /** Which entities fit each field. */
@@ -16,9 +16,16 @@ const DOMAINS = {
   grid_connected: ["binary_sensor", "switch", "input_boolean"],
   connection: ["binary_sensor", "switch", "input_boolean"],
   weather: ["weather"],
+  // A "grid present" sensor, or a voltage whose history tells the outages.
+  outage: ["binary_sensor", "switch", "input_boolean", "sensor"],
 };
 
-const entitySelector = (key) => ({ entity: { filter: { domain: DOMAINS[key] || ["sensor", "input_number", "number"] } } });
+/** Fields that take several entities, added up. */
+const MULTIPLE = new Set(["grid_load"]);
+
+const entitySelector = (key) => ({
+  entity: { ...(MULTIPLE.has(key) ? { multiple: true } : {}), filter: { domain: DOMAINS[key] || ["sensor", "input_number", "number"] } },
+});
 
 const GENERAL_SCHEMA = [
   {
@@ -30,10 +37,18 @@ const GENERAL_SCHEMA = [
     ],
   },
   { name: "settings_path", selector: { navigation: {} } },
+  {
+    type: "grid",
+    name: "",
+    schema: [
+      { name: "invert_battery", selector: { boolean: {} } },
+      { name: "invert_grid", selector: { boolean: {} } },
+    ],
+  },
 ];
 
 const OUTAGE_SCHEMA = [
-  { name: "outage_entity", selector: entitySelector("grid_connected") },
+  { name: "outage_entity", selector: entitySelector("outage") },
   {
     type: "grid",
     name: "",
@@ -146,7 +161,15 @@ export class DeyeStationCardEditor extends HTMLElement {
       });
     }
     this.shadowRoot.querySelector('[data-form="general"]').schema = GENERAL_SCHEMA;
-    this.shadowRoot.querySelector('[data-form="entities"]').schema = ENTITY_KEYS.map((key) => ({ name: key, selector: entitySelector(key) }));
+    // The live values in groups that open and close; the data stays flat.
+    this.shadowRoot.querySelector('[data-form="entities"]').schema = ENTITY_GROUPS.map(([group, icon, keys]) => ({
+      type: "expandable",
+      name: `group_${group}`,
+      title: t(`editor.group.${group}`),
+      icon,
+      flatten: true,
+      schema: keys.map((key) => ({ name: key, selector: entitySelector(key) })),
+    }));
     this.shadowRoot.querySelector('[data-form="energy"]').schema = ENERGY_KEYS.map((key) => ({ name: `energy_${key}`, selector: entitySelector(key) }));
     this.shadowRoot.querySelector('[data-form="outage"]').schema = OUTAGE_SCHEMA;
     this.shadowRoot.querySelector('[data-form="cells"]').schema = CELLS_SCHEMA;
@@ -163,6 +186,8 @@ export class DeyeStationCardEditor extends HTMLElement {
       title: cfg.title || "",
       capacity: cfg.capacity || "",
       settings_path: cfg.settings_path || "",
+      invert_battery: full.invert_battery,
+      invert_grid: full.invert_grid,
     };
     form("entities").data = { ...full.entities };
     form("energy").data = Object.fromEntries(ENERGY_KEYS.map((key) => [`energy_${key}`, full.energy[key]]));
@@ -248,8 +273,13 @@ export class DeyeStationCardEditor extends HTMLElement {
         if (v === undefined || v === "") delete cfg[key];
         else cfg[key] = v;
       }
+      // Saved only when on, so the usual sign needs nothing in the configuration.
+      for (const key of ["invert_battery", "invert_grid"]) {
+        if (value[key]) cfg[key] = true;
+        else delete cfg[key];
+      }
     } else if (name === "entities") {
-      cfg.entities = Object.fromEntries(ENTITY_KEYS.map((key) => [key, value[key] || ""]));
+      cfg.entities = Object.fromEntries(ENTITY_KEYS.map((key) => [key, key === "grid_load" ? entityList(value[key]) : value[key] || ""]));
     } else if (name === "energy") {
       cfg.energy = Object.fromEntries(ENERGY_KEYS.map((key) => [key, value[`energy_${key}`] || ""]));
     } else if (name === "outage") {
