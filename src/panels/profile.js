@@ -7,7 +7,8 @@ import { resample } from "../data/history.js";
 import { mountDate } from "./ha-pickers.js";
 
 const HEIGHT = 246;
-const MARGIN = { left: 44, right: 40, top: 8, bottom: 26 };
+// Room on top for the axes' units above their highest figures.
+const MARGIN = { left: 44, right: 40, top: 22, bottom: 26 };
 const DAY = 864e5;
 
 export function profileMarkup(card) {
@@ -75,10 +76,10 @@ export function drawProfile(card) {
     svg += `<line x1="${ml}" y1="${y}" x2="${W - mr}" y2="${y}" stroke="var(--bd)"/>`;
     svg += `<text x="${ml - 6}" y="${y + 3.5}" fill="var(--tx3)" font-size="10.5" text-anchor="end">${Math.abs(v) >= 10 ? v.toFixed(0) : v.toFixed(1)}</text>`;
   }
-  svg += `<text x="${ml - 6}" y="${mt}" fill="var(--tx3)" font-size="10" text-anchor="end">kW</text>`;
+  svg += `<text x="${ml - 6}" y="${mt - 12}" fill="var(--tx3)" font-size="10" text-anchor="end">kW</text>`;
   if (hasPercent) {
     for (let p = 0; p <= 100; p += 25) svg += `<text x="${W - mr + 6}" y="${(YP(p) + 3.5).toFixed(1)}" fill="var(--tx3)" font-size="10.5">${p}</text>`;
-    svg += `<text x="${W - mr + 6}" y="${mt}" fill="var(--tx3)" font-size="10">%</text>`;
+    svg += `<text x="${W - mr + 6}" y="${mt - 12}" fill="var(--tx3)" font-size="10">%</text>`;
   }
   for (const line of series) {
     const y = (v) => (line.percent ? YP(v) : Y(v));

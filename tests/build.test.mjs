@@ -5,7 +5,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
-import { build } from "../tools/build.mjs";
+import { build, bundle, minifyCss } from "../tools/build.mjs";
+
+test("the stylesheets are minified without changing what they say", () => {
+  const css = "/* note */\n.a > .b:hover,\n.c { width: calc(100% + 6px);  color: rgba(1, 2, 3, 0.5); }\n@container (max-width: 1100px) { .d .e { x: 1fr auto 1fr; } }";
+  assert.equal(minifyCss(css), ".a>.b:hover,.c{width:calc(100% + 6px);color:rgba(1,2,3,0.5)}@container (max-width:1100px){.d .e{x:1fr auto 1fr}}");
+});
 import { EN } from "../src/translations/en.js";
 import { UK } from "../src/translations/uk.js";
 import { VERSION } from "../src/version.js";
@@ -14,8 +19,10 @@ import { plural, duration, power, niceStep } from "../src/format.js";
 
 const dist = new URL("../dist/deye-station-card.js", import.meta.url);
 
-test("dist/ is built from the current sources", () => {
-  assert.equal(readFileSync(dist, "utf8"), build(), "run: node tools/build.mjs");
+test("dist/ is built from the current sources, minified", async () => {
+  const built = await build();
+  assert.equal(readFileSync(dist, "utf8"), built, "run: node tools/build.mjs");
+  assert.ok(built.length < bundle().length * 0.8, "smaller than the readable bundle");
 });
 
 test("the bundle loads and registers the card and its editor", () => {

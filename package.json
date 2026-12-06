@@ -10,5 +10,8 @@
     "check": "node tools/build.mjs --check && node --test tests/*.test.mjs"
   },
   "license": "MIT",
-  "repository": "github:Moxnatiy/hass-dEnergy-card"
+  "repository": "github:Moxnatiy/hass-dEnergy-card",
+  "devDependencies": {
+    "esbuild": "0.25.10"
+  }
 }

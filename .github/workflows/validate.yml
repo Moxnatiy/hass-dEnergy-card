@@ -24,6 +24,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+      - name: The minifier (esbuild)
+        run: npm ci
       - name: dist/ is built from src/
         run: node tools/build.mjs --check
       - name: Tests

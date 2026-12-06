@@ -7,8 +7,20 @@ import { DeyeStationCard } from "./card.js";
 import { DeyeStationCardEditor } from "./editor/editor.js";
 import { VERSION } from "./version.js";
 
-if (!customElements.get("deye-station-card")) customElements.define("deye-station-card", DeyeStationCard);
-if (!customElements.get("deye-station-card-editor")) customElements.define("deye-station-card-editor", DeyeStationCardEditor);
+// A custom element can be defined once per page. If another version of the
+// card is already there (an old copy from the browser's cache, or the
+// resource added twice), say so: the page keeps the one loaded first.
+DeyeStationCard.version = VERSION;
+const loaded = customElements.get("deye-station-card");
+if (!loaded) {
+  customElements.define("deye-station-card", DeyeStationCard);
+  customElements.define("deye-station-card-editor", DeyeStationCardEditor);
+} else if (loaded.version !== VERSION) {
+  console.warn(
+    `[deye-station-card] version ${loaded.version || "?"} is already loaded, so ${VERSION} is not used. ` +
+      "Remove the duplicate dashboard resource, or reload the page without the cache (Ctrl+Shift+R)."
+  );
+}
 
 window.customCards = window.customCards || [];
 if (!window.customCards.some((c) => c.type === "deye-station-card")) {

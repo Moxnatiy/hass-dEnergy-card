@@ -18,6 +18,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+      - run: npm ci
       - name: The tag matches the version
         run: |
           version="$(node -p "require('./package.json').version")"

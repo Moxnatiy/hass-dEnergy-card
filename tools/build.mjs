@@ -1,11 +1,13 @@
 #!/usr/bin/env node
-// Bundle src/ into one file, dist/deye-station-card.js, with no tools to
-// install: the card is written as plain ES modules that follow two rules,
+// Bundle src/ into one file, dist/deye-station-card.js, minified. The card is
+// written as plain ES modules that follow two rules,
 //   import { a, b } from "./relative.js";   one line, named imports only
 //   export function / async function / class / const / let   named exports
 // and each module becomes a function scope that returns its exports. One file
 // is what Home Assistant loads as a dashboard resource and what HACS installs;
-// it also avoids stale modules in the browser cache after an update.
+// it also avoids stale modules in the browser cache after an update. esbuild
+// (a development dependency only: npm ci) then minifies it; the card itself
+// depends on nothing.
 //
 //   node tools/build.mjs          build
 //   node tools/build.mjs --check  build to memory and fail if dist/ differs
@@ -49,27 +51,47 @@ function load(file, seen, order) {
     body.push(line);
   }
   for (const dep of deps) load(dep, seen, order);
-  order.push({ file, body: body.join("\n"), exports });
+  let text = body.join("\n");
+  // The stylesheets are template strings, which a JavaScript minifier leaves
+  // as they are; their CSS is minified here.
+  if (/styles\.js$/.test(file)) text = text.replace(/`([^`$]*)`/g, (_, css) => `\`${minifyCss(css)}\``);
+  order.push({ file, body: text, exports });
+}
+
+/** Comments and spaces out of a stylesheet without strings or interpolations. */
+export function minifyCss(css) {
+  return css
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/\s+/g, " ")
+    .replace(/\s*([{};,>])\s*/g, "$1")
+    .replace(/:\s+/g, ":")
+    .replace(/;}/g, "}")
+    .trim();
 }
 
 const key = (file) => relative(ROOT, file);
 
-export function build() {
+/** The modules joined into one script, readable. */
+export function bundle() {
   const order = [];
   load(ENTRY, new Set(), order);
-  const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
   const parts = order.map(
     ({ file, body, exports }) =>
       `// ---- ${key(file)}\n__m[${JSON.stringify(key(file))}] = (() => {\n${body.trimEnd()}\nreturn { ${exports.join(", ")} };\n})();\n`
   );
-  return (
-    `/*! deye-station-card ${pkg.version} | built from src/ by tools/build.mjs, do not edit */\n` +
-    `(() => {\n"use strict";\nconst __m = {};\n${parts.join("\n")}})();\n`
-  );
+  return `(() => {\n"use strict";\nconst __m = {};\n${parts.join("\n")}})();\n`;
+}
+
+/** The bundle, minified, behind a banner with the version. */
+export async function build() {
+  const { transform } = await import("esbuild");
+  const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
+  const { code } = await transform(bundle(), { minify: true, target: "es2020", legalComments: "none", charset: "utf8" });
+  return `/*! deye-station-card ${pkg.version} | ${pkg.repository.replace("github:", "https://github.com/")} | MIT */\n${code}`;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const out = build();
+  const out = await build();
   if (process.argv.includes("--check")) {
     let current = "";
     try {
